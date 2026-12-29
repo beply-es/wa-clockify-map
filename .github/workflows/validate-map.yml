@@ -3,6 +3,7 @@ name: Validate map
 on:
   pull_request:
     branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
 
@@ -13,8 +14,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 concurrency:
-  group: validate-map-${{ github.ref }}
-  cancel-in-progress: true
+  group: validate-map-${{ github.event.pull_request.number || github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
@@ -26,9 +27,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 1
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
           node-version: "24"
-      - run: npm ci
+          cache: "npm"
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npm test
-      - run: npm run buildmap
+      - name: Build map
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+        run: npm run buildmap
