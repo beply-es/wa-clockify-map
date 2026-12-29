@@ -12,7 +12,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: build-and-deploy-${{ github.ref }}
+  group: build-and-deploy-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:

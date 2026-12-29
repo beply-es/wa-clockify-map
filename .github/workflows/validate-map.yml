@@ -3,7 +3,7 @@ name: Validate map
 on:
   pull_request:
     branches: [master]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [master]
 
@@ -14,7 +14,7 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 concurrency:
-  group: validate-map-${{ github.event.pull_request.number || github.sha || github.ref }}
+  group: validate-map-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -38,3 +38,9 @@ jobs:
       - name: Build map
         if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
         run: npm run buildmap
+
+      - name: Draft PR gate
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
+        run: |
+          echo "::error::PR en borrador: marca la PR como lista para revisión para ejecutar CI completa y obtener CI verde."
+          exit 1
