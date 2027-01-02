@@ -3,6 +3,7 @@ name: Validate map
 on:
   pull_request:
     branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [master]
 
@@ -13,8 +14,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 concurrency:
-  group: validate-map-${{ github.ref }}
-  cancel-in-progress: true
+  group: validate-map-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
@@ -26,9 +27,24 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 1
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
           node-version: "24"
-      - run: npm ci
+      - name: Cache npm dependencies (validate)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.npm
+          key: validate-${{ github.event_name == 'pull_request' && 'pr' || 'master' }}-npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: npm test
-      - run: npm run buildmap
+      - name: Build map
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
+        run: npm run buildmap
+
+      - name: Draft PR gate
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
+        run: |
+          echo "::error::PR en borrador: marca la PR como lista para revisión para ejecutar CI completa y obtener CI verde."
+          exit 1
